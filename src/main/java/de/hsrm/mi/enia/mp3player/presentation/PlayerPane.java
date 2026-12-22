@@ -1,6 +1,9 @@
 package de.hsrm.mi.enia.mp3player.presentation;
 import java.io.ByteArrayInputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.function.Consumer;
 
 import de.hsrm.mi.enia.mp3player.business.mp3player;
 import de.hsrm.mi.enia.mp3player.business.track;
@@ -28,15 +31,33 @@ import javafx.util.Duration;
 
 
 
+
+
+
 public class PlayerPane extends VBox {
     private static final double CASE_VIEWPORT_TOP = 1810;
     private static final double CASE_VIEWPORT_BOTTOM = 8080;
+    private Consumer<track> trackChangeListener;
+    private List<track> tracks;
+    private int[] currentIndex;
+    private Label title;
+    private Label details;
+    private StackPane disc;
+    private mp3player player;
+    private Button playButton;
+    private boolean[] isPlaying;
+    private boolean[] hasStarted;
+    private RotateTransition rotateCover;
 
     public PlayerPane(List<track> tracks, mp3player player) {
+        this.tracks = tracks;
+        this.player = player;
         setAlignment(Pos.TOP_CENTER);
         setPadding(new Insets(1));
         setSpacing(1);
         setPrefSize(450, 560);
+        setMinSize(450, 560);
+        setMaxSize(450, 560);
         setStyle("-fx-background-color: linear-gradient(to bottom, #eeebe7, #f6f1ef);");
 
         StackPane coverPane = new StackPane();
@@ -54,7 +75,7 @@ public class PlayerPane extends VBox {
         caseView.setPreserveRatio(true);
         coverPane.getChildren().add(caseView);
 
-        StackPane disc = new StackPane();
+        disc = new StackPane();
         disc.prefWidthProperty().bind(caseView.fitWidthProperty().multiply(0.72));
         disc.prefHeightProperty().bind(disc.prefWidthProperty());
         disc.minWidthProperty().bind(disc.prefWidthProperty());
@@ -67,54 +88,57 @@ public class PlayerPane extends VBox {
         disc.widthProperty().addListener((observable, oldValue, newValue) -> updateDiscClip(disc));
         disc.heightProperty().addListener((observable, oldValue, newValue) -> updateDiscClip(disc));
 
-        RotateTransition rotateCover = new RotateTransition(Duration.seconds(8), disc);
+        rotateCover = new RotateTransition(Duration.seconds(8), disc);
         rotateCover.setByAngle(360);
         rotateCover.setCycleCount(Animation.INDEFINITE);
         rotateCover.setInterpolator(Interpolator.LINEAR);
 
-        Label title = new Label();
+        title = new Label();
         title.setStyle("-fx-font-size: 22px; -fx-font-weight: bold; -fx-text-fill: #370e04;");
 
-        Label details = new Label();
+        details = new Label();
         details.setStyle("-fx-font-size: 13px; -fx-text-fill: #b8bbcb;");
 
-        int[] currentIndex = { tracks.isEmpty() ? -1 : 0 };
+        currentIndex = new int[] { tracks.isEmpty() ? -1 : 0 };
         updateTrackDisplay(tracks.isEmpty() ? null : tracks.get(currentIndex[0]), title, details, disc);
 
-        Button playButton = new Button("▶");
+        playButton = new Button("▶");
         playButton.setAccessibleText("Wiedergabe");
         playButton.setPrefSize(42, 38);
         playButton.setStyle(
-                "--button_radius: 0.75em;" +
-                "--button_color: #e8e8e8;" +
-                "--button_outline_color: #000000;" +
-                "font-size: 17px;" +
-                "font-weight: bold;" +
-                "border: none;" +
-                "cursor: pointer;" +
-                "border-radius: var(--button_radius);" +
-                "background: var(--button_outline_color)");
+               "-fx-background-color: #c9aba6," +
+                "linear-gradient(#303842 0%, #6d4b45 20%, #5f2828 100%)," +
+                "linear-gradient(#768aa5 0%, #bb9484 5%, #a26358 50%, #9a5b48 51%, #9b5a4a 100%);" +
+                "-fx-text-fill: #352424;" +
+                "-fx-font-family: \"Helvetica\";" +
+                "-fx-font-size: 12px;" +
+                "-fx-text-fill: white;" +
+                "-fx-cursor: hand;");
 
-        final boolean[] isPlaying = { false };
-        final boolean[] hasStarted = { false };
+        isPlaying = new boolean[] { false };
+        hasStarted = new boolean[] { false };
         Button previousButton = new Button("⏮");
-        previousButton.setPrefSize(32, 28);
+        previousButton.setPrefSize(42, 38);
         previousButton.setStyle(
-                "-fx-background-color: #4b261d;" +
-                        "-fx-text-fill: #caa49a;" +
-                        "-fx-font-size: 10px;" +
-                        "-fx-background-radius: 14;" +
-                        "-fx-padding: 6;" +
-                        "-fx-cursor: hand;");
+                "-fx-background-color: #e4d1cd," +
+                "linear-gradient(#303842 0%, #916b657c 20%, #854a4a7a 100%)," +
+                "linear-gradient(#768aa5 0%, #ddbbae73 5%, #c5897e77 50%, #c98c79 51%, #c0847581 100%);" +
+                "-fx-text-fill: #5f4848;" +
+                "-fx-font-family: \"Helvetica\";" +
+                "-fx-font-size: 12px;" +
+                "-fx-text-fill: white;" +
+                "-fx-cursor: hand;");
         Button nextButton = new Button("⏭");
-        nextButton.setPrefSize(32, 28);
+        nextButton.setPrefSize(42, 38);
         nextButton.setStyle(
-                "-fx-background-color: #4b261d;" +
-                        "-fx-text-fill: #caa49a;" +
-                        "-fx-font-size: 10px;" +
-                        "-fx-background-radius: 14;" +
-                        "-fx-padding: 6;" +
-                        "-fx-cursor: hand;");
+                "-fx-background-color: #e4d1cd," +
+                "linear-gradient(#303842 0%, #916b657c 20%, #854a4a7a 100%)," +
+                "linear-gradient(#768aa5 0%, #ddbbae73 5%, #c5897e77 50%, #c98c79 51%, #c0847581 100%);" +
+                "-fx-text-fill: #5f4848;" +
+                "-fx-font-family: \"Helvetica\";" +
+                "-fx-font-size: 12px;" +
+                "-fx-text-fill: white;" +
+                "-fx-cursor: hand;");
         previousButton.setOnAction(event -> skipTrack(-1, tracks, currentIndex, title, details, disc,
                 player, playButton, isPlaying, hasStarted, rotateCover));
         nextButton.setOnAction(event -> skipTrack(1, tracks, currentIndex, title, details, disc,
@@ -153,9 +177,9 @@ public class PlayerPane extends VBox {
         totalTime.setStyle("-fx-text-fill: #4b261d; -fx-font-size: 10px;");
         DoubleProperty progressValue = new SimpleDoubleProperty(0);
         StackPane progress = new StackPane();
-        progress.setMinSize(240, 4);
-        progress.setPrefSize(240, 4);
-        progress.setMaxSize(240, 4);
+        progress.setMinSize(350, 4);
+        progress.setPrefSize(350, 4);
+        progress.setMaxSize(350, 4);
         progress.setStyle("-fx-background-color: #a97d6f; -fx-background-radius: 2; -fx-border-width: 0;");
         Rectangle progressFill = new Rectangle();
         progressFill.setStyle("-fx-fill: #d1c0bd;");
@@ -191,7 +215,7 @@ public class PlayerPane extends VBox {
         Slider volume = new Slider(-20, 6, -5);
         volume.setPrefWidth(160);
         volume.setPrefHeight(16);
-        volume.setStyle("-fx-control-inner-background: #3a3d52;");
+        volume.setStyle("-fx-control-inner-background: #523a3a;");
         volume.valueProperty()
                 .addListener((observable, oldValue, newValue) -> player.set_volume(newValue.floatValue()));
 
@@ -206,6 +230,28 @@ public class PlayerPane extends VBox {
         controls.setAlignment(Pos.CENTER);
         controls.setMaxSize(420, 125);
         getChildren().addAll(coverPane, controls);
+    }
+
+    public void setTrackChangeListener(Consumer<track> listener) {
+        trackChangeListener = listener;
+    }
+
+    public void playTrack(track selectedTrack) {
+        int selectedIndex = tracks.indexOf(selectedTrack);
+        if (selectedIndex < 0) {
+            return;
+        }
+        currentIndex[0] = selectedIndex;
+        updateTrackDisplay(selectedTrack, title, details, disc);
+        player.play(selectedTrack.getFilename());
+        isPlaying[0] = true;
+        hasStarted[0] = true;
+        playButton.setText("⏸");
+        playButton.setAccessibleText("Pause");
+        rotateCover.play();
+        if (trackChangeListener != null) {
+            trackChangeListener.accept(selectedTrack);
+        }
     }
 
     private void skipTrack(int direction, List<track> tracks, int[] currentIndex, Label title, Label details,
@@ -224,6 +270,9 @@ public class PlayerPane extends VBox {
         playButton.setText("⏸");
         playButton.setAccessibleText("Pause");
         rotateCover.play();
+        if (trackChangeListener != null) {
+            trackChangeListener.accept(selectedTrack);
+        }
     }
 
     private void updateTrackDisplay(track track, Label title, Label details, StackPane disc) {
@@ -237,13 +286,20 @@ public class PlayerPane extends VBox {
         title.setText(track.getTitle());
         details.setText(track.getInterpret() + "  -  " + track.getAlbum());
         byte[] imageData = track.getAlbumImage();
-        if (imageData == null) {
-            disc.getChildren().setAll(new Circle(24, javafx.scene.paint.Color.rgb(255, 255, 255, 0.18)));
-            return;
+        Image albumImage = null;
+        if (imageData != null) {
+            albumImage = new Image(new ByteArrayInputStream(imageData));
         }
-
-        Image albumImage = new Image(new ByteArrayInputStream(imageData));
-        if (albumImage.isError()) {
+        if (albumImage == null || albumImage.isError()) {
+            Path mp3Path = Path.of(track.getFilename());
+            Path coverBase = mp3Path.resolveSibling(mp3Path.getFileName().toString()
+                    .replaceFirst("(?i)\\.mp3$", ""));
+            albumImage = loadCover(coverBase.resolveSibling(coverBase.getFileName() + ".jpg"));
+            if (albumImage == null) {
+                albumImage = loadCover(coverBase.resolveSibling(coverBase.getFileName() + ".png"));
+            }
+        }
+        if (albumImage == null || albumImage.isError()) {
             disc.getChildren().setAll(new Circle(24, javafx.scene.paint.Color.rgb(255, 255, 255, 0.18)));
             return;
         }
@@ -255,6 +311,14 @@ public class PlayerPane extends VBox {
         StackPane.setAlignment(albumCover, Pos.CENTER);
         disc.getChildren().setAll(albumCover);
         updateDiscClip(disc);
+    }
+
+    private Image loadCover(Path coverPath) {
+        if (!Files.isRegularFile(coverPath)) {
+            return null;
+        }
+        Image image = new Image(coverPath.toUri().toString());
+        return image.isError() ? null : image;
     }
 
     private void updateDiscClip(StackPane disc) {
